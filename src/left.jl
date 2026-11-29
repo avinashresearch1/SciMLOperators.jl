@@ -273,12 +273,29 @@ function (L::TransposedOperator)(
     return w
 end
 
+_conjugated_input(v::AbstractArray) = conj.(v)
+_conjugated_input(v::SubArray) = conj!(Base.unaliascopy(v))
+
 # In-place with scaling
 function (L::TransposedOperator)(
         w::AbstractVecOrMat, v::AbstractVecOrMat, u, p, t, α, β; kwargs...
     )
     update_coefficients!(L.L, u, p, t; kwargs...)
-    mul!(w', v', L.L, α, β)
+    if has_concretization(L.L) || !has_adjoint(L.L)
+        mul!(transpose(w), transpose(v), L.L, α, β)
+    elseif isreal(L.L)
+        iszero(β) && fill!(w, zero(eltype(w)))
+        mul!(w', v', L.L, conj(α), conj(β))
+    else
+        # Aᵀv = conj(Aᴴ * conj(v)).
+        x = _conjugated_input(v)
+        iszero(β) ? fill!(w, zero(eltype(w))) : conj!(w)
+        try
+            mul!(w, adjoint(L.L), x, conj(α), conj(β))
+        finally
+            conj!(w)
+        end
+    end
     return w
 end
 #

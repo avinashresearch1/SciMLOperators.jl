@@ -894,6 +894,67 @@ end
     end
 end
 
+@testset "Scaled callable FunctionOperator transpose" begin
+    α, β = 2 + 3im, -1 + 2im
+    w0 = ComplexF64[1 + 2im, -3 + im]
+    for A in ([1.0 2; 3 4], ComplexF64[1 + im 2; 3 4 - im; 5im 6])
+        v = ComplexF64[2 - im, -1 + 3im, 4 + 2im][1:size(A, 1)]
+        F = FunctionOperator(
+            (w, v, u, p, t) -> mul!(w, A, v), zero(w0), zero(v);
+            op_adjoint = (w, v, u, p, t) -> mul!(w, A', v),
+            T = eltype(A), islinear = true
+        )
+        Ft = transpose(F)
+        w = copy(w0)
+        @test Ft(w, v, nothing, nothing, 0, α, β) === w
+        @test w ≈ α * (transpose(A) * v) + β * w0
+
+        fill!(w, NaN)
+        @test Ft(w, v, nothing, nothing, 0, α, false) === w
+        @test w ≈ α * (transpose(A) * v)
+    end
+end
+
+@testset "MatrixOperator left multiplication into a wrapped row vector" begin
+    L = MatrixOperator([1 2])
+    v = [2 1 4; 3 2 1]
+    expected = [8 5 6]
+    for wrap in (adjoint, transpose)
+        w = wrap(zeros(Int, 3))
+        @test mul!(w, L, v) === w
+        @test w == expected
+
+        w .= [1 2 3]
+        @test mul!(w, L, v, 2, -3) === w
+        @test w == [13 4 3]
+    end
+end
+
+@testset "Scaled callable FunctionOperator transpose preserves callback inputs" begin
+    A = ComplexF64[1 + im 2; 3 4 - im]
+    v = view(ComplexF64[2 - im, 0, -1 + 3im, 0], 1:2:3)
+    w = view(ComplexF64[0, 1 + 2im, 0, -3 + im], 2:2:4)
+    w0, v0 = copy(w), copy(v)
+    F = FunctionOperator(
+        (w, v, u, p, t) -> mul!(w, A, v), w, v;
+        op_adjoint = (w::SubArray, v::SubArray, u, p, t) -> mul!(w, A', v),
+        islinear = true
+    )
+    α, β = 2 + 3im, -1 + 2im
+    @test transpose(F)(w, v, nothing, nothing, 0, α, β) === w
+    @test w ≈ α * transpose(A) * v0 + β * w0
+    @test v == v0
+
+    B = real.(A)
+    G = FunctionOperator(
+        (v, u, p, t) -> B * v, w0, v0;
+        op_adjoint = (v, u, p, t) -> B' * v, T = eltype(B), islinear = true
+    )
+    z = fill(ComplexF64(NaN), length(w0))
+    @test transpose(G)(z, v0, nothing, nothing, 0, α, 0.0 + 0.0im) === z
+    @test z ≈ α * transpose(B) * v0
+end
+
 @testset "InvertedOperator" begin
     s = rand(N)
     D = Diagonal(s) |> MatrixOperator

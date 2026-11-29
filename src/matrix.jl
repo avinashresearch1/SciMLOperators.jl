@@ -355,7 +355,10 @@ end
 
 # The kernels of array types like `SparseMatrixCSC` do not take a wrapper op(W) as destination,
 # so these methods pass them W instead.
-for (op, VType) in ((:transpose, :AbstractTransposedVecOrMat), (:adjoint, :AbstractAdjointVecOrMat))
+for (op, VType, WType) in (
+        (:transpose, :AbstractTransposedVecOrMat, :Transpose),
+        (:adjoint, :AbstractAdjointVecOrMat, :Adjoint),
+    )
     # For u = op(U) and v = op(V), such as row vectors, compute V = op(L.A) * U
     @eval function LinearAlgebra.mul!(v::$VType, u::$VType, L::MatrixOperator)
         mul!(parent(v), $op(L.A), parent(u))
@@ -368,8 +371,8 @@ for (op, VType) in ((:transpose, :AbstractTransposedVecOrMat), (:adjoint, :Abstr
 
     # For a destination w = op(W), as the generic fallback for u * L in left.jl passes, compute
     # W = op(L * v) = op(v) * op(L.A)
-    @eval LinearAlgebra.mul!(w::$VType, L::MatrixOperator, v::AbstractVecOrMat) = mul!(w, L, v, true, false)
-    @eval function LinearAlgebra.mul!(w::$VType, L::MatrixOperator, v::AbstractVecOrMat, α, β)
+    @eval LinearAlgebra.mul!(w::$WType{<:Any, <:AbstractMatrix}, L::MatrixOperator, v::AbstractVecOrMat) = mul!(w, L, v, true, false)
+    @eval function LinearAlgebra.mul!(w::$WType{<:Any, <:AbstractMatrix}, L::MatrixOperator, v::AbstractVecOrMat, α, β)
         mul!(parent(w), $op(v), $op(L.A), $op(α), $op(β))
         return w
     end
